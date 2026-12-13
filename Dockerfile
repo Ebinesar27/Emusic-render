@@ -1,23 +1,35 @@
+
 FROM python:3.11-slim
 
-# FFmpeg is required by yt-dlp to extract and encode MP3 audio.
+ENV DEBIAN_FRONTEND=noninteractive
+
+# Install FFmpeg and Deno installer dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     curl \
+    unzip \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Deno for yt-dlp JavaScript extraction support.
+# Install Deno
 RUN curl -fsSL https://deno.land/install.sh | sh
+
 ENV PATH="/root/.deno/bin:${PATH}"
 
 WORKDIR /app
 
+# Install Python packages
 COPY requirements.txt .
+
 RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -r requirements.txt
 
+# Copy application
 COPY . .
 
-# Render injects PORT at runtime; 10000 is a local fallback.
+# Verify installations
+RUN ffmpeg -version && deno --version
+
+# Start FastAPI
 CMD ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port ${PORT:-10000}"]
+
