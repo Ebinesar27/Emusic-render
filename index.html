@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YouTube MP3</title>
+<style>
+  body{font-family:system-ui,sans-serif;max-width:560px;margin:40px auto;padding:0 16px}
+  input{width:100%;box-sizing:border-box;padding:10px;margin-bottom:8px}
+  button{padding:10px 16px} audio{width:100%;margin:12px 0}
+</style>
+<h2>YouTube to MP3</h2>
+<form id="form">
+  <input id="url" placeholder="Paste a YouTube link" required>
+  <button>Get MP3</button>
+</form>
+<p id="msg"></p>
+<div id="player" hidden>
+  <audio id="audio" controls></audio>
+  <a id="save">Download MP3</a>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+let current = 0;
+async function api(path, options) {
+  const res = await fetch(path, options);
+  const data = await res.json();
+  if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Request failed");
+  return data;
+}
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  const run = ++current;
+  $("player").hidden = true;
+  $("audio").pause();
+  $("msg").textContent = "Starting...";
+  try {
+    let job = await api("/api/audio", {method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({url: $("url").value})});
+    while (run === current && ["downloading", "converting"].includes(job.status)) {
+      $("msg").textContent = job.status === "converting" ? "Converting to MP3..." : `Downloading ${job.progress}%`;
+      await new Promise(r => setTimeout(r, 1000));
+      job = await api(`/api/audio/${job.id}`);
+    }
+    if (run !== current) return;
+    if (job.status === "error") throw new Error(job.error);
+    $("msg").textContent = job.title;
+    $("audio").src = job.stream_url;
+    $("save").href = job.download_url;
+    $("player").hidden = false;
+    $("audio").play().catch(() => {});
+  } catch (err) {
+    if (run === current) $("msg").textContent = err.message;
+  }
+};
+</script>
